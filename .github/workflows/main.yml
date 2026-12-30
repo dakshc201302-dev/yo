@@ -1,0 +1,117 @@
+name: Protein Deal Sniper
+
+on:
+  schedule:
+    # Runs every 15 minutes, 24/7 (free & unlimited on public repos)
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      send_test_ping:
+        description: 'Send a Telegram confirmation message with current cheapest prices'
+        required: false
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+
+concurrency:
+  group: protein-sniper-run
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  snipe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Restore price-history SQLite DB
+        uses: actions/cache/restore@v4
+        with:
+          path: data/protein_sniper.db
+          key: sniper-db-${{ github.run_id }}
+          restore-keys: |
+            sniper-db-
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-v1
+
+      - name: Clone quick-commerce scraper backend
+        run: |
+          git clone --depth 1 https://github.com/krabhi4/compare-quick-commerce-prices.git scraper
+
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('scraper/requirements.txt') }}
+          restore-keys: |
+            pip-${{ runner.os }}-
+
+      - name: Install scraper dependencies & Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r scraper/requirements.txt
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            playwright install chromium
+          fi
+          sudo env "PATH=$PATH" playwright install-deps chromium
+
+      - name: Start local scraper backend & run protein sniper
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DELIVERY_PINCODE: ${{ secrets.DELIVERY_PINCODE }}
+        run: |
+          mkdir -p data scraper/data
+          (
+            cd scraper
+            uvicorn api.main:app --host 127.0.0.1 --port 8000
+          ) > scraper.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+
+          EXTRA_ARGS=""
+          if [ "${{ github.event.inputs.send_test_ping }}" = "true" ]; then
+            EXTRA_ARGS="--test-ping"
+          fi
+
+          python sniper.py \
+            --catalog catalog.csv \
+            --db data/protein_sniper.db \
+            --backend-url http://127.0.0.1:8000 \
+            --scraper-data-dir scraper/data \
+            $EXTRA_ARGS || (echo "--- SCRAPER LOG ---"; tail -n 60 scraper.log; exit 1)
+
+      - name: Save updated price-history SQLite DB
+        if: always() && hashFiles('data/protein_sniper.db') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data/protein_sniper.db
+          key: sniper-db-${{ github.run_id }}
+
+      - name: Clean up old DB caches (keep latest 3)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh cache list --sort created_at --order desc --limit 50 --json id,key \
+            --jq '[.[] | select(.key | startswith("sniper-db-"))] | .[3:][].id' | while read -r id; do
+            [ -n "$id" ] && gh cache delete "$id" || true
+          done
