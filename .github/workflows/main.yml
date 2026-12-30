@@ -93,16 +93,16 @@ jobs:
           fi
 
           set +e
-       python sniper.py \
-         --catalog catalog.csv \
-         --db data/protein_sniper.db \
-         --backend-url http://127.0.0.1:8000 \
-         --scraper-data-dir scraper/data \
-         $EXTRA_ARGS
-       STATUS=$?
-       echo "--- SCRAPER LOG ---"
-       tail -n 80 scraper.log
-       exit $STATUS
+          python sniper.py \
+            --catalog catalog.csv \
+            --db data/protein_sniper.db \
+            --backend-url http://127.0.0.1:8000 \
+            --scraper-data-dir scraper/data \
+            $EXTRA_ARGS
+          STATUS=$?
+          echo "--- SCRAPER LOG ---"
+          tail -n 80 scraper.log
+          exit $STATUS
 
       - name: Save updated price-history SQLite DB
         if: always() && hashFiles('data/protein_sniper.db') != ''
