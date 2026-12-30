@@ -1,0 +1,5 @@
+canonical_id,label,match_regex,exclude_regex,unit_basis,protein_per_100_base,steal_cost_per_g,sanity_max_cost_per_g,min_discount_vs_median_pct,active
+hp_paneer,High-Protein Paneer,"\bhigh\s*protein\b.*\bpaneer\b|\bprotein\s*paneer\b|\bpaneer\b.*\bhigh\s*protein\b","tikka|curry|bhurji|roll|paratha|pizza|sandwich|makhani|malai\s*tikka|momos|pulao|biryani",g,25.0,1.10,1.35,45,1
+tofu,Tofu,"\btofu\b","tikka|curry|roll|sandwich|bowl|noodle|soup|gravy|fried\s*rice|momos|salad|wrap",g,15.0,1.15,1.45,45,1
+chicken_breast,Chicken Breast (Boneless),"\bchicken\b.*\bbreast\b|\bbreast\b.*\bchicken\b","nugget|sausage|salami|popcorn|patty|burger|pizza|roll|curry|biryani|marinated|tikka|kabab|kebab|soup|pickle|seekh|wings|lollipop|sheekh|momos|sandwich|wrap",g,22.0,1.20,1.45,45,1
+chicken_bone_in,Chicken Curry Cut (Bone-in),"\bchicken\b.*(?:\bcurry\s*cut\b|\bwhole\b|\bdrumstick\b|\bthigh\b|\bleg\b)","masala|ready|gravy|biryani|pickle|soup|marinated|tikka|kabab|kebab|nugget|sausage|salami|wings|lollipop|momos|roll",g,15.0,1.10,1.35,45,1
