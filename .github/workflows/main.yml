@@ -104,6 +104,59 @@ jobs:
           tail -n 80 scraper.log
           exit $STATUS
 
+      - name: Diagnose the 4 missing stores
+        if: always()
+        run: |
+          pip install -q curl_cffi
+          python - << 'PY'
+          from playwright.sync_api import sync_playwright
+
+          try:
+              from curl_cffi import requests as cffi_req
+              print("=== CURL_CFFI (Chrome TLS) ===")
+              for name, url in [
+                  ("Blinkit", "https://blinkit.com/s/?q=tofu"),
+                  ("BigBasket", "https://www.bigbasket.com/listing-svc/v2/products?type=ps&slug=tofu&page=1"),
+              ]:
+                  try:
+                      r = cffi_req.get(url, impersonate="chrome", timeout=15)
+                      snippet = r.text[:160].replace("\n", " ")
+                      print(f"{name}: HTTP {r.status_code} | len={len(r.text)} | {snippet}")
+                  except Exception as e:
+                      print(f"{name}: ERR {e}")
+          except Exception as e:
+              print("curl_cffi unavailable:", e)
+
+          print("\n=== PLAYWRIGHT CHROMIUM ===")
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              ctx = browser.new_context(
+                  user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                  locale="en-IN",
+              )
+              page = ctx.new_page()
+              for name, url in [
+                  ("Blinkit", "https://blinkit.com/s/?q=tofu"),
+                  ("BigBasket", "https://www.bigbasket.com/ps/?q=tofu"),
+                  ("Zepto", "https://www.zeptonow.com/search?query=tofu"),
+                  ("Instamart", "https://www.swiggy.com/instamart/search?query=tofu"),
+              ]:
+                  try:
+                      resp = page.goto(url, wait_until="domcontentloaded", timeout=20000)
+                      page.wait_for_timeout(3000)
+                      status = resp.status if resp else None
+                      title = page.title()
+                      body = (page.inner_text("body") or "")[:180].replace("\n", " ")
+                      extra = ""
+                      if name == "Zepto":
+                          cnt = page.locator('[data-testid="user-address"]').count()
+                          extra = f" | user-address_count={cnt}"
+                      print(f"{name}: HTTP {status} | url={page.url} | title={title!r}{extra} | body={body!r}")
+                  except Exception as e:
+                      print(f"{name}: ERR {e}")
+              browser.close()
+          PY
+
       - name: Save updated price-history SQLite DB
         if: always() && hashFiles('data/protein_sniper.db') != ''
         uses: actions/cache/save@v4
